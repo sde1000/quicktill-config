@@ -1,0 +1,23 @@
+#!/bin/sh -e
+# -*- shell -*-
+
+. /usr/share/debconf/confmodule
+
+db_input high quicktill-config/site-name || true
+db_go
+
+db_input high quicktill-config/database-name || true
+db_go
+
+db_input high quicktill-config/web-domain || true
+db_go
+
+db_input high quicktill-config/use-letsencrypt || true
+db_go
+
+db_input medium quicktill-config/till-user || true
+db_go
+
+db_input medium quicktill-config/till-subnet-address-v4 || true
+db_go
+

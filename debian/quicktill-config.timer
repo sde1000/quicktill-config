@@ -1,0 +1,10 @@
+[Unit]
+Description=Quicktill weekly maintenance job
+
+[Timer]
+OnCalendar=weekly
+RandomizedDelaySec=1d
+Persistent=true
+
+[Install]
+WantedBy=default.target

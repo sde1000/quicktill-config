@@ -1,0 +1,6 @@
+[Unit]
+Description=Quicktill weekly maintenance job
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/quicktill-config/weekly-maintenance

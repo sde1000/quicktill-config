@@ -1,0 +1,17 @@
+[Unit]
+Description=Till web interface
+AssertPathExists=%h/web/tillweb-secret-key
+AssertPathExists=%h/.config/tillweb.toml
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=%h/web
+Environment=DJANGO_SETTINGS_MODULE=tillweb.config.settings_production
+Type=notify
+ExecStartPre=/usr/lib/quicktill-config/tillweb-service-prestart.sh
+ExecStart=uwsgi --ini=/usr/lib/quicktill-config/tillweb-uwsgi.conf
+KillSignal=SIGINT
+
+[Install]
+WantedBy=default.target

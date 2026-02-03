@@ -1,0 +1,354 @@
+#!/bin/bash
+
+set -e
+
+QUICKTILL_PIP_URL=https://quicktill.assorted.org.uk/software/pip/
+EIU="--extra-index-url ${QUICKTILL_PIP_URL}"
+
+if [ ! -e /etc/quicktill-config/settings ]; then
+    cat 1>&2 <<EOF
+/etc/quicktill-config/settings is missing. Please install the
+quicktill-config package. If it is already installed, please run
+dpkg-reconfigure quicktill-config to regenerate the settings file.
+EOF
+    exit 1
+fi
+
+source /etc/quicktill-config/settings
+
+# Are we running as the correct user?
+if [ "${TILL_USER}" != "${USER}" ]; then
+    cat 1>&2 <<EOF
+The till user account is ${TILL_USER}; you are ${USER}. Running this
+script is only sensible for the till user account.
+EOF
+    exit 1
+fi
+
+# Does the venv exist and look plausible?
+if [ ! -f ~/venv/bin/activate ]; then
+    echo "venv does not exist; creating it"
+    virtualenv venv
+fi
+
+source ~/venv/bin/activate
+
+pip install -U pip
+
+# Is quicktill installed?
+if ! pip show quicktill >/dev/null ; then
+    echo "quicktill isn't installed; installing it"
+    pip install ${EIU} "quicktill[tillweb]"
+fi
+
+# Ensure the 'runtill' and 'tillweb' symlinks exist in .local/bin
+if [ ! -L ~/.local/bin/runtill ]; then
+    echo "Adding runtill to .local/bin/"
+    rm -f ~/.local/bin/runtill
+    ln -s ~/venv/bin/runtill ~/.local/bin/
+fi
+if [ ! -L ~/.local/bin/tillweb ]; then
+    echo "Adding tillweb to .local/bin/"
+    rm -f ~/.local/bin/tillweb
+    ln -s ~/venv/bin/tillweb ~/.local/bin/
+fi
+
+# Is there a quicktill configuration? If not, create one
+if [ ! -d ~/configweb ]; then
+    echo "Creating directory ~/configweb"
+    mkdir -p ~/configweb
+fi
+if [ ! -e ~/configweb/${TILLWEB_DATABASE}.py ]; then
+    echo "Creating default configuration ~/configweb/${TILLWEB_DATABASE}.py"
+    cat >~/configweb/${TILLWEB_DATABASE}.py <<EOF
+# -*- coding: utf-8 -*-
+
+# This is a minimal example till site configuration. You can use it
+# when setting up a new instance of the till software.
+
+# When this module is loaded, 'configname' is set to the configuration
+# name requested on the command line.  The module should define
+# 'configurations' to be a dict indexed by configuration names.
+
+import quicktill.pdrivers
+import quicktill.stockterminal
+import quicktill.localutils
+from contextlib import nullcontext
+from collections import defaultdict
+
+std = {
+    # Add any settings that apply to all configuration names here
+    "database": "${TILLWEB_DATABASE}",
+}
+
+# Print to a locally-attached receipt printer
+localprinter = {
+    'printer': quicktill.pdrivers.autodetect_printer([
+        ("/dev/epson-tm-t20",
+         quicktill.pdrivers.Epson_TM_T20_driver(80), True),
+        ("/dev/epson-tm-t20ii",
+         quicktill.pdrivers.Epson_TM_T20_driver(80), True),
+        ("/dev/aures-odp-333",
+         quicktill.pdrivers.Aures_ODP_333_driver(), False),
+        ("/dev/epson-tm-u220",
+         quicktill.pdrivers.Epson_TM_U220_driver(57, has_cutter=True), False),
+    ]),
+}
+
+# Label paper definitions
+# width, height
+label11356 = (252, 118)
+label99015 = (198, 154)
+labelprinter = {
+    'labelprinters': [
+        quicktill.pdrivers.cupsprinter(
+            "DYMO-LabelWriter-450",
+            driver=quicktill.pdrivers.pdf_page(pagesize=label11356),
+            description="DYMO label printer"),
+    ],
+}
+
+# These keys are used by the register and stock terminal pages if they
+# haven't already found a use for a keypress
+register_hotkeys = quicktill.localutils.register_hotkeys()
+
+global_hotkeys = quicktill.localutils.global_hotkeys(register_hotkeys)
+
+# After this configuration file is read, the code in quicktill/till.py
+# simply looks for configurations[configname]
+configurations = defaultdict(lambda: dict(std))
+
+
+def cf(n):
+    return nullcontext(configurations[n])
+
+
+with cf("default") as c:
+    c.update({
+        'description': "Stock-control terminal, default user is manager",
+        'firstpage': lambda: quicktill.stockterminal.page(
+            register_hotkeys, ["Bar"]),
+    })
+    c.update(labelprinter)
+
+with cf("mainbar") as c:
+    c.update({
+        'description': "Main bar",
+        'hotkeys': global_hotkeys,
+        'keyboard': quicktill.localutils.keyboard(
+            13, 7, line_base=1, maxwidth=16),
+        'keyboard_right': quicktill.localutils.keyboard_rhpanel(
+            "CASH", "CARD"),
+    })
+    c.update(quicktill.localutils.activate_register_with_usertoken(
+        register_hotkeys))
+    c.update(localprinter)  # Used when live
+    c.update(labelprinter)
+
+with cf("stockterminal") as c:
+    c.update({
+        'description': "Stock-control terminal with card reader",
+    })
+    c.update(quicktill.localutils.activate_stockterminal_with_usertoken(
+        register_hotkeys))
+    c.update(labelprinter)
+EOF
+fi
+if [ ! -e ~/.config/quicktill.toml ]; then
+    echo "Creating configuration file ~/.config/quicktill.toml"
+    mkdir -p ~/.config
+    cat >~/.config/quicktill.toml <<EOF
+# quicktill configuration file
+
+# This file is read from $XDG_CONFIG_DIRS/quicktill.toml (See
+# https://specifications.freedesktop.org/basedir-spec/latest/ for how
+# to interpret this location on your system; in practice, for most
+# installations this will be $HOME/.config/quicktill.toml)
+
+# This file is read at startup, before the command-line arguments are
+# parsed. Some entries in this file are used as defaults for these
+# arguments.
+
+## Every module in this list will be imported
+imports = [
+   # "quicktill.xero",
+]
+
+## Defaults for command-line arguments in client mode
+[client-defaults]
+
+## URL of site configuration file
+configurl = "file:///home/${TILL_USER}/configweb/${TILLWEB_DATABASE}.py"
+
+## Name of logging configuration file - OR - name of logging output file
+## (You can't specify both)
+# logconfig = "logconfig.toml"
+# logfile = "till.log"
+
+## Till type to use from site configuration file
+configname = "default"
+
+## Terminal name to store for transaction lines and payments created by
+## this till instance
+terminalname = "default"
+
+## User ID to use when no other user information is available
+# user = 1
+
+## Named database connection details. These can be referred to from
+## the site configuration file (as the "database" setting) or from the
+## command-line "--database" or "-d" argument (command-line default
+## set as "database" in the client and server configuration sections)
+
+## You can supply a sqlalchemy engine URL as sqlalchemy_url, or
+## specify keys dbname, user, password, host, port
+[database]
+
+[database.${TILLWEB_DATABASE}]
+dbname = "${TILLWEB_DATABASE}"
+EOF
+fi
+
+if [ -e ~/quicktill-version ]; then
+    source ~/quicktill-version
+fi
+
+# Do we have a quicktill major version recorded? If not, record it
+if [ "${QUICKTILL_MAJOR_VERSION}" = "" ]; then
+    cat <<EOF
+~/quicktill-version does not exist, or does not set QUICKTILL_MAJOR_VERSION.
+Creating ~/quicktill-version
+EOF
+    QUICKTILL_MAJOR_VERSION=$(pip show quicktill | grep Version: | cut -d ' ' -f 2 | cut -d '.' -f 1)
+    cat >~/quicktill-version <<EOF
+# This file is sourced by update scripts. It sets QUICKTILL_MAJOR_VERSION
+# to the currently desired major version of Quicktill.
+# This file was generated by update-quicktill. Edit it when you want
+# to upgrade to a later major version of Quicktill.
+QUICKTILL_MAJOR_VERSION=${QUICKTILL_MAJOR_VERSION}
+EOF
+fi
+
+# Warn if a new major version is available
+AVAILABLE_MAJOR_VERSION=$(pip index versions ${EIU} --json quicktill | jq -r .latest | cut -d '.' -f 1)
+if [ "${AVAILABLE_MAJOR_VERSION}" != "${QUICKTILL_MAJOR_VERSION}" ]; then
+    cat <<EOF
+NOTICE: a new major version of Quicktill is available.
+Current major version: ${QUICKTILL_MAJOR_VERSION}
+Available major version: ${AVAILABLE_MAJOR_VERSION}
+
+Read the release notes of the new major version to find out how to
+update the database.
+
+When you are ready to update to this new major version, edit
+~/quicktill-version and re-run update-quicktill.
+EOF
+fi
+
+# Update to the latest version of our current major version
+pip install ${EIU} -U --upgrade-strategy eager "quicktill[tillweb](== ${QUICKTILL_MAJOR_VERSION}.*)" "tillweb"
+
+# Ensure the database exists, and create any tables that are missing
+psql postgres <<EOF
+SELECT 'CREATE DATABASE ${TILLWEB_DATABASE}'
+ WHERE NOT EXISTS (SELECT FROM pg_database
+   WHERE datname='${TILLWEB_DATABASE}')\gexec
+EOF
+runtill syncdb
+
+# Repo key for aptly — we assume it's the only one in this keyring
+if [ ! -e ~/.gnupg/trustedkeys.gpg ]; then
+    echo "Creating ~/.gnupg/trustedkeys.gpg for aptly"
+    gpg --no-default-keyring \
+	--keyring trustedkeys.gpg \
+	--import </usr/share/quicktill-config/quicktill-repo.asc
+fi
+
+# Aptly setup and update
+if ! aptly mirror show upstream-tills >/dev/null 2>&1 ; then
+    # The upstream-tills aptly mirror doesn't exist; create it
+    echo "Creating aptly upstream-tills mirror"
+    aptly mirror create \
+      -filter='!Name (~ till-boot-.*)' \
+      upstream-tills http://quicktill.assorted.org.uk/software tills main
+fi
+
+if ! aptly repo show tills >/dev/null 2>&1 ; then
+    # The tills repo doesn't exist; create it
+    echo "Creating aptly tills repo"
+    aptly repo create tills
+    aptly publish repo \
+      -distribution=tills \
+      -architectures=amd64,arm64 \
+      -skip-signing \
+      tills
+fi
+
+aptly mirror update upstream-tills
+aptly repo import upstream-tills tills quicktill${QUICKTILL_MAJOR_VERSION}
+aptly publish update --skip-signing tills
+
+# Tillweb setup and update
+mkdir -p ~/web/media ~/web/static
+if [ ! -e ~/web/tillweb-secret-key ]; then
+    echo "Creating tillweb secret key"
+    old_umask=$(umask)
+    umask 0077
+    python3 -c 'import secrets; print(secrets.token_urlsafe(60))' \
+	    >~/web/tillweb-secret-key
+    umask ${old_umask}
+fi
+# Ensure the tillweb database exists
+psql postgres <<EOF
+SELECT 'CREATE DATABASE tillweb'
+ WHERE NOT EXISTS (SELECT FROM pg_database
+   WHERE datname='tillweb')\gexec
+EOF
+# Ensure the tillweb configuration file exists
+if [ ! -e ~/.config/tillweb.toml ]; then
+    echo "Creating ~/.config/tillweb.toml"
+    cat >~/.config/tillweb.toml <<EOF
+[django]
+# Database settings
+# Engine: choose between "sqlite3" and "postgresql_psycopg2"
+# Name: if using sqlite3, specify an absolute path
+database_engine = "postgresql_psycopg2"
+database_name = "tillweb"
+#database_name = "/home/till/web/tillweb-database.sqlite3"
+
+# Secret key used to encrypt session cookies, etc.
+secret_key_file = "/home/till/web/tillweb-secret-key"
+
+# Allowed hostnames for access to the web interface; must be a list
+allowed_hosts = ["${TILLWEB_DOMAIN}"]
+
+# Filesystem location from which collected static files are served in
+# production
+staticfiles_dir = "/home/${TILL_USER}/web/static/"
+
+# Filesystem location from which media files are served in production
+mediafiles_dir = "/home/${TILL_USER}/web/media/"
+
+# LANGUAGE_CODE setting
+language_code = 'en-GB'
+
+# Time zone
+time_zone = "$(cat /etc/timezone)"
+
+[till]
+database_name = "${TILLWEB_DATABASE}"
+currency_symbol = "$(locale currency_symbol)"
+site_name = "Edit ~/.config/tillweb.toml to set site_name"
+EOF
+fi
+# Ensure the tillweb systemd service exists and is enabled
+if [ ! -e ~/.config/systemd/user/tillweb.service ]; then
+    echo "Setting up ~/.config/systemd/user/tillweb.service"
+    mkdir -p ~/.config/systemd/user
+    ln -s /usr/lib/quicktill-config/tillweb.service ~/.config/systemd/user/
+    systemctl --user daemon-reload
+    systemctl --user enable tillweb.service
+fi
+# Restart tillweb; this will perform any necessary migrations and
+# static files collection before starting the new version
+systemctl --user restart tillweb.service

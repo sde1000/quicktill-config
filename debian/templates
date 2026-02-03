@@ -1,0 +1,53 @@
+Template: quicktill-config/site-name
+Type: string
+Description: Site name for the till
+ What is the name of this till installation?
+ .
+ This will be used in the page header of the web interface; it should be
+ a human-readable name, appropriately capitalised.
+
+Template: quicktill-config/database-name
+Type: string
+Description: Database name for the till
+ What name will the till database have?
+ .
+ This should be a valid postgresql database name; we suggest all lower
+ case, all one word.
+
+Template: quicktill-config/web-domain
+Type: string
+Description: Domain name for the till web service?
+ What domain name will be used to access the till web service?
+ .
+ This value will be used to configure the web server, and when you
+ enable it, also letsencrypt.
+
+Template: quicktill-config/use-letsencrypt
+Type: boolean
+Default: false
+Description: Automatically obtain SSL certificates from letsencrypt?
+ Set up an ACME client to fetch certificates from letsencrypt?
+ .
+ Only set this to "yes" once access to the till ports 80 and 443 from
+ the internet using the web domain name has been configured.
+ .
+ If this is left at "no" then a self-signed certificate will be used.
+
+Template: quicktill-config/till-user
+Type: string
+Default: till
+Description: Username for the unprivileged till account
+ Under what username will the unprivileged part of the till software
+ be running on this server?
+ .
+ The account will be created if it does not exist.
+
+Template: quicktill-config/till-subnet-address-v4
+Type: string
+Default: 172.31.172.1/24
+Description: Address and netmask to use for the till clients network
+ What address and subnet mask should be used for the IPv4 till clients
+ network? The default should be suitable unless it clashes with any
+ other private networks the till is connected to.
+ .
+ In the format <address>/<prefixlen>.

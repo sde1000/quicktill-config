@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# This script is run by the quicktill-config.service weekly
+# maintenance job.
+
+source /etc/quicktill-config/settings
+
+if [ "${USE_LETSENCRYPT}" = "true" ]; then
+    dehydrated -c
+fi

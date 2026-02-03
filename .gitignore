@@ -1,0 +1,7 @@
+*~
+/debian/quicktill-config/
+/debian/.debhelper/
+/debian/files
+/debian/debhelper-build-stamp
+/debian/*.debhelper
+/debian/*.substvars

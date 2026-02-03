@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+
+import argparse
+import ipaddress
+
+if __name__ == '__main__':
+   parser = argparse.ArgumentParser("ipaddress")
+   g = parser.add_mutually_exclusive_group()
+   g.add_argument(
+      "--address", action="store_true", help="Output IP address of input")
+   g.add_argument(
+      "--network", action="store_true", help="Output network of input")
+   parser.add_argument(
+      "interface", help="IPv4 interface address as a.b.c.d/prefixlen")
+
+   args = parser.parse_args()
+   interface = ipaddress.IPv4Interface(args.interface)
+
+   if args.address:
+      print(str(interface.ip))
+   elif args.network:
+      print(str(interface.network))

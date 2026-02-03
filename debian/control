@@ -1,0 +1,17 @@
+Source: quicktill-config
+Section: unknown
+Priority: extra
+Maintainer: Stephen Early <steve@assorted.org.uk>
+Build-Depends: debhelper (>= 11.0.0), debhelper-compat (= 11)
+Standards-Version: 3.9.4
+Homepage: https://github.com/sde1000/quicktill-config
+
+Package: quicktill-config
+Architecture: all
+Depends: ${misc:Depends},
+ till-boot-config, nginx, openssl, dehydrated, uwsgi-plugin-python3, jq,
+ python3-virtualenv, build-essential, libcups2-dev, libpq-dev, ntpsec,
+ postgresql, apgdiff, aptly, bind9, till-boot-config, kea-dhcp4-server
+Description: Simple quicktill server configuration
+ quicktill-config sets up and manages a default configuration for a
+ quicktill server.
